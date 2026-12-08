@@ -599,14 +599,16 @@ jobs:
             local code="" i
             for i in 1 2 3; do
               code=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "$1" || true)
-              [ "$code" = "200" ] && break
+              { [ "$code" = "200" ] || [ "$code" = "410" ]; } && break
               [ "$i" -lt 3 ] && sleep 5
             done
             printf '%s' "$code"
           }
           for PAGE in "/" "/login" "/up"; do
             CODE=$(status "$SITE_URL$PAGE")
-            if [ "$CODE" = "200" ]; then echo "200 $SITE_URL$PAGE"; else echo "::error::$SITE_URL$PAGE answered ${CODE:-no response} (expected 200)"; FAILED=1; fi
+            # The product is closed (SITE_CLOSED): every page answers 410 Gone with the closure notice; only /up answers 200.
+            WANT=410; [ "$PAGE" = "/up" ] && WANT=200
+            if [ "$CODE" = "$WANT" ]; then echo "$CODE $SITE_URL$PAGE"; else echo "::error::$SITE_URL$PAGE answered ${CODE:-no response} (expected $WANT)"; FAILED=1; fi
           done
           for ASSET in $(python3 -c "import json; m=json.load(open('public/build/manifest.json')); print(' '.join(sorted({v['file'] for v in m.values() if v.get('isEntry')} | {f for v in m.values() if v.get('isEntry') for f in v.get('css', [])})))"); do
             CODE=$(status "$SITE_URL/build/$ASSET")
